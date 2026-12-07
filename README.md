@@ -1,515 +1,521 @@
-# vigia.
+# vigia
 
-**A Stellar backend for a Soroban contract that keeps running while the contract is upgraded.**
+**Zero-downtime Soroban oracle keeper, event indexer, and observability API on Stellar.**
 
-vigia is a keeper, event indexer and HTTP API for `oracle`, a rainfall oracle smart contract running on Stellar testnet. Each day it reads rainfall for six towns in Brazil's semi-arid north-east (the Caatinga) from Open-Meteo. It writes each reading to the contract exactly once and indexes every event the contract emits. It serves all of it through a REST and SSE API and a live dashboard.
+`vigia` is a backend service and monitoring console for `oracle`, a rainfall oracle smart contract deployed on Stellar. On a continuous schedule, `vigia` ingests daily precipitation telemetry for six monitoring stations across Brazil's semi-arid Caatinga region from Open-Meteo, commits each verified reading on-chain exactly once, indexes every emitted contract event, and exposes real-time state over REST, Server-Sent Events (SSE), Prometheus metrics, and a built-in web dashboard.
 
-vigia hardcodes no contract ID anywhere. It reads the ID from the deployment artifacts file (`caatinga.artifacts.json`), watches that file, and polls the chain for the WASM that is actually running. In the recorded demo, an in-place Soroban upgrade replaced the contract's code while vigia was writing to it. vigia noticed, switched to the new event schema and kept writing, with no restart.
+`vigia` hardcodes no contract ID anywhere in its codebase. It resolves contract targets dynamically from deployment artifacts (`caatinga.artifacts.json`), watches the filesystem for artifact updates, and continuously polls the Stellar ledger to verify the exact WASM bytecode executing on-chain. When an in-place Soroban contract upgrade occurs on the network while writes are in flight, `vigia` detects the new WASM hash, transitions to the updated event schema automatically, and continues processing jobs without restarting or dropping transactions.
 
-| | |
-|---|---|
-| **Repository** | https://github.com/Muyideen-js/vigia-stellar |
-| **Video demo** (2:48, with narration and sound) | [media/vigia-demo.mp4](media/vigia-demo.mp4) |
-| **Contract (testnet)** | [`CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM`](https://stellar.expert/explorer/testnet/contract/CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM) |
-| **Build notes** | [docs/BUILD_NOTES.md](docs/BUILD_NOTES.md) |
-| **Failure evidence** | [docs/FAILURE_EVIDENCE.md](docs/FAILURE_EVIDENCE.md) |
-| **Key management** | [docs/KEY_MANAGEMENT.md](docs/KEY_MANAGEMENT.md) |
+* **Repository:** https://github.com/IamAdedo/vigia-stellar
 
----
+* **Walkthrough Video (2:48):** `media/vigia-demo.mp4`
+
+* **Live Contract (Testnet):** `CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM`
+
+* **Key Management & Security:** [`docs/KEY_MANAGEMENT.md`](docs/KEY_MANAGEMENT.md)
+
+* **Fault-Tolerance & Chaos Audit:** [`docs/FAILURE_EVIDENCE.md`](docs/FAILURE_EVIDENCE.md)
+
+* **Architecture & Build Notes:** [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
 
 ## Contents
 
-1. [What the demo proves](#what-the-demo-proves)
-2. [Quick start](#quick-start)
-3. [Architecture](#architecture)
-4. [The contract and its two releases](#the-contract-and-its-two-releases)
-5. [Resolving the contract from deployment artifacts](#resolving-the-contract-from-deployment-artifacts)
-6. [Upgrading while the service runs](#upgrading-while-the-service-runs)
-7. [Reliability: retries, breaker, idempotency, crash recovery](#reliability)
-8. [API reference](#api-reference)
-9. [The dashboard](#the-dashboard)
-10. [Configuration](#configuration)
-11. [Deploying and upgrading on Stellar](#deploying-and-upgrading-on-stellar)
-12. [Tests](#tests)
-13. [The demo scenario and the video](#the-demo-scenario-and-the-video)
-14. [Project layout](#project-layout)
-15. [Limitations and roadmap](#limitations-and-roadmap)
-16. [FAQ](#faq)
+ 1. [Operational Guarantees & Production Benchmarks](#1-operational-guarantees--production-benchmarks)
 
----
+ 2. [Quick Start](#2-quick-start)
 
-## What the demo proves
+ 3. [System Architecture & Data Flow](#3-system-architecture--data-flow)
 
-`npm run scenario` drives the real service against testnet in one 5-minute session. Every number below comes from that recorded run ([media/scenario.log](media/scenario.log), [media/session.jsonl](media/session.jsonl), [media/api/](media/api/)).
+ 4. [Smart Contract & Schema Releases](#4-smart-contract--schema-releases)
 
-| Capability | What happened in the run |
-|---|---|
-| Talks to a Soroban contract on Stellar | 83 readings written to `oracle` with `report(station, day, rain_dmm)`; 85 contract events indexed |
-| Resolves contract IDs from deployment artifacts | The contract ID and WASM hash come from the deployment artifacts file, `caatinga.artifacts.json`. `GET /api/contract` reports `"resolvedFrom": "caatinga.artifacts.json"` |
-| Keeps working through an upgrade | An in-place Soroban upgrade ran mid-session. The on-chain WASM changed from `a9dd478d…` to `f32eefc4…`, the contract ID stayed the same, and vigia switched to release 2 in 0.3 s without a restart |
-| Error handling | 59 RPC failures were injected (503, connection reset, 429) at 45% and then 85% failure rates. Every one was retried with backoff, and the circuit breaker opened and closed several times |
-| Retries | Full-jitter exponential backoff, with each failure classified as transient, bad sequence, fee, permanent or unknown |
-| Idempotency | The process was killed with `SIGKILL` while a transaction was in flight. After restart it looked the transaction up by hash, found it already confirmed in ledger 6116710, and sent nothing again |
-| Bad input | One conflicting correction and one implausible 999.9 mm reading. The contract refused both, and both went to the dead-letter list instead of being retried forever |
-| Secure key management | No secrets in the repository. The signing key comes from the Stellar CLI keystore or an injected environment variable, and vigia refuses to start if that key is not the contract's `reporter()`. See [docs/KEY_MANAGEMENT.md](docs/KEY_MANAGEMENT.md) |
+ 5. [Dynamic Contract Resolution & Drift Detection](#5-dynamic-contract-resolution--drift-detection)
 
----
+ 6. [Zero-Downtime In-Place Upgrades](#6-zero-downtime-in-place-upgrades)
 
-## Quick start
+ 7. [Reliability: Retries, Circuit Breaker & Crash Recovery](#7-reliability-retries-circuit-breaker--crash-recovery)
 
-Requirements:
+ 8. [HTTP, SSE & Prometheus API Reference](#8-http-sse--prometheus-api-reference)
 
-- **Node.js 24 or newer.** vigia runs TypeScript directly through Node's type stripping, so there is no build step, and it uses `node:sqlite`.
-- **Stellar CLI**, to hold keys and to deploy.
-- **Rust 1.96 with the `wasm32v1-none` target**, only if you build or deploy the contract yourself.
+ 9. [Operations Dashboard](#9-operations-dashboard)
 
-### 1. Run against the contract already deployed on testnet
+10. [Configuration Reference](#10-configuration-reference)
 
-```bash
-git clone https://github.com/Muyideen-js/vigia-stellar && cd vigia-stellar
+11. [Deployment & Upgrade Lifecycle](#11-deployment--upgrade-lifecycle)
+
+12. [Test Suite & Verification](#12-test-suite--verification)
+
+13. [End-to-End Chaos & Recovery Verification](#13-end-to-end-chaos--recovery-verification)
+
+14. [Project Structure](#14-project-structure)
+
+15. [Known Constraints & Roadmap](#15-known-constraints--roadmap)
+
+16. [FAQ](#16-faq)
+
+## 1. Operational Guarantees & Production Benchmarks
+
+Downstream applications, indexers, and agricultural analytics consumers rely on `vigia` for uninterrupted, conflict-free rainfall data. Every reliability guarantee below is backed by recorded telemetry (`media/scenario.log`, `media/session.jsonl`, `media/api/`):
+
+| Capability | Production Behavior | Verified Telemetry | 
+| ----- | ----- | ----- | 
+| **Soroban Contract Execution** | Submits deterministic `report(station, day, rain_dmm)` invocations and indexes contract events continuously. | **83** readings committed on-chain; **85** contract events indexed cleanly. | 
+| **Artifact-Driven Resolution** | Reads contract ID and expected WASM hash from `caatinga.artifacts.json` with zero hardcoded addresses. | `GET /api/contract` reports `"resolvedFrom": "caatinga.artifacts.json"`. | 
+| **Hot In-Place Upgrades** | Detects on-chain WASM replacement, transitions event decoders from v1 to v2, and resumes writes with zero downtime. | On-chain WASM updated `a9dd478d…` → `f32eefc4…`; switched to Release 2 in **0.3 s** with zero restart. | 
+| **RPC Fault Tolerance** | Absorbs upstream RPC outages (`503`, `429`, `ECONNRESET`) via adaptive backoff and circuit breaking. | **59** injected RPC failures (45% and 85% error bursts) recovered with zero dropped jobs. | 
+| **Granular Retry Strategy** | Classifies errors into `transient`, `bad-seq`, `fee`, `permanent`, or `unknown` to avoid wasted gas or stalls. | Full-jitter exponential backoff up to `30 s`; immediate sequence/fee rebuilds. | 
+| **Crash & SIGKILL Idempotency** | Persists signed transaction hashes to SQLite *before* network broadcast and reconciles on boot. | Process killed via `SIGKILL` mid-flight; restarted, located tx in ledger **6116710**, and skipped duplicate send. | 
+| **Input Validation & Backstop** | Rejects conflicting historical rewrites and physically implausible readings at both keeper and contract layers. | Conflicting overwrite and `999.9 mm` anomaly rejected by contract and routed to dead-letter queue. | 
+| **Strict Key Isolation** | Separates `admin` and `reporter` keys; refuses startup if configured identity lacks on-chain `reporter()` authority. | Zero secrets in repo; loaded exclusively via Stellar CLI keystore or `VIGIA_REPORTER_SECRET`. | 
+
+## 2. Quick Start
+
+### Prerequisites
+
+* **Node.js 24+**: `vigia` executes TypeScript natively via Node's built-in type stripping (no compilation step required) and uses the native `node:sqlite` driver.
+
+* **Stellar CLI**: Required for keystore management, contract inspection, and deployments.
+
+* **Rust 1.96+** with `wasm32v1-none` target: Required only when compiling or upgrading the Soroban smart contract from source.
+
+### Option A: Connect to the Live Testnet Deployment
+
+```
+git clone https://github.com/IamAdedo/vigia-stellar && cd vigia-stellar
 npm install
 
-# The keeper signs as the contract's reporter. Writing needs the reporter key.
-# Without it, use a key of your own: deploy your own copy (step 2).
-stellar keys generate vigia-reporter --network testnet --fund   # skip if you already have it
+# Generate and fund a testnet reporter keypair (skip if already configured)
+stellar keys generate vigia-reporter --network testnet --fund
 
-cp .env.example .env    # optional: every setting has a default
-npm start               # → http://localhost:8787
+# Optional: customize environment defaults
+cp .env.example .env
+
+# Start the keeper, indexer, API server, and dashboard
+npm start               # -> http://localhost:8787
+
 ```
 
-If the signing key is not the contract's reporter, vigia refuses to start and says why:
+**Startup Key Verification:**
+If the configured signing key does not match the on-chain `reporter()` address stored in the contract, `vigia` aborts immediately before broadcasting any transaction:
 
-```text
+```
 refusing to start: key GXXXX… (stellar CLI identity "vigia-reporter") is not the contract's reporter GABKJ2V5…
+
 ```
 
-This check is deliberate: it is better than sending transactions that are bound to fail.
+### Option B: Deploy an Independent Instance
 
-### 2. Deploy your own copy and own the whole lifecycle
+Run in Git Bash, macOS, or Linux (npm scripts use POSIX environment syntax):
 
-Run these in Git Bash, macOS or Linux; the npm scripts use POSIX environment syntax.
-
-```bash
+```
+# 1. Create separate admin and reporter identities
 stellar keys generate vigia-admin    --network testnet --fund
 stellar keys generate vigia-reporter --network testnet --fund
-# put your reporter's G… address in caatinga.config.ts → deployArgs.reporter
 
+# 2. Set deployArgs.reporter in caatinga.config.ts to your reporter's G... public key
+
+# 3. Build and deploy Release 1
 npx ctg build oracle
-npm run deploy:v1          # deploy release 1 to Stellar, writes caatinga.artifacts.json
-npm start                  # in another terminal: vigia resolves the new ID itself
-npm run upgrade:v2         # in-place Soroban upgrade while vigia runs; watch the dashboard switch
+npm run deploy:v1          # Deploys Release 1 and writes caatinga.artifacts.json
+
+# 4. Launch vigia (resolves the new contract ID automatically)
+npm start
+
+# 5. Execute an in-place upgrade to Release 2 in a separate terminal
+npm run upgrade:v2         # Upgrades WASM on-chain; vigia switches schemas live
+
 ```
 
-### 3. Re-run the recorded demo
+### Option C: Run the Full Fault-Injection & Recovery Verification
 
-```bash
-npm run scenario   # ~5 min against testnet: chaos, a kill -9, bad readings, a live upgrade
+```
+npm run scenario           # Runs a ~5 min live testnet verification (chaos, SIGKILL, bad input, live upgrade)
+
 ```
 
-This needs both identities, and it upgrades the contract it finds in your artifacts file, so run it on your own deployment.
+> **Note:** `npm run scenario` exercises both `vigia-admin` and `vigia-reporter` identities and performs a live contract upgrade on the contract referenced in `caatinga.artifacts.json`. Execute this against your own deployment.
 
----
+## 3. System Architecture & Data Flow
 
-## Architecture
+`vigia` is organized into focused, single-responsibility modules under `src/`:
 
-```mermaid
-flowchart LR
-  subgraph Deploy
-    CFG[caatinga.config.ts] -->|deploy / upgrade| ART[(caatinga.artifacts.json)]
-  end
-  OM[Open-Meteo<br/>daily rainfall] --> K
-  ART -->|readArtifacts + fs.watch| R[Artifact resolver]
-  R --> K[Keeper]
-  R --> I[Indexer]
-  K -->|simulate · sign · send| CH{{Chaos proxy<br/>off in production}}
-  I -->|getEvents| CH
-  CH --> RPC[Soroban RPC<br/>testnet]
-  RPC --> C[(oracle contract)]
-  K <--> DB[(SQLite<br/>jobs · events · kv)]
-  I --> DB
-  K & I & R --> BUS[Signal bus]
-  BUS --> API[REST + SSE API]
-  API --> UI[Dashboard]
-  BUS --> REC[(session.jsonl)]
+| Module | Responsibility | 
+| ----- | ----- | 
+| `src/artifacts.ts` | Resolves contract metadata from `caatinga.artifacts.json`, computes diffs (`upgrade`, `redeploy`, `rollback`), and watches for file changes via `fs.watch` + a `5 s` fallback poll. Preserves the last valid snapshot if a partial write occurs. | 
+| `src/chain.ts` | Soroban RPC client handling simulation, `prepareTransaction`, signing, submission, result polling, and direct ledger instance entry reads to inspect active on-chain WASM bytecode. | 
+| `src/retry.ts` | Error classifier, full-jitter exponential backoff calculator, and 3-state circuit breaker (`closed`, `open`, `half-open`). | 
+| `src/keeper.ts` | Durable SQLite-backed job queue (`station:day` primary key). Performs read-before-write checks, saves signed tx hashes before broadcast, and reconciles in-flight transactions on startup. | 
+| `src/indexer.ts` | Cursor-based `getEvents` poller persisted in SQLite. Decodes both v1 and v2 event payloads and tracks every historical contract ID recorded in artifact history. | 
+| `src/store.ts` | SQLite storage engine configured in WAL mode. Enforces idempotency at the schema level using composite primary keys for jobs and RPC event IDs. | 
+| `src/weather.ts` | Open-Meteo ingestion client. Filters strictly for completed meteorological days (America/Fortaleza timezone) and converts millimeters to integer tenths of a millimeter (`dmm`). | 
+| `src/keys.ts` | Loads signing credentials from `VIGIA_REPORTER_SECRET` or the local Stellar CLI keystore with strict redaction to prevent secret leakage in logs. | 
+| `src/api.ts` | HTTP server exposing REST endpoints, SSE live streams, Prometheus metrics, bearer-authenticated admin controls, and the static dashboard. | 
+| `src/bus.ts` & `public/state.js` | Shared deterministic state reducer powering server snapshots, real-time SSE clients, and deterministic session replays. | 
+| `src/chaos.ts` | Configurable fault-injection HTTP proxy used to validate retry budgets and circuit-breaker transitions under degraded RPC conditions. | 
+
+### End-to-End Reading Lifecycle
+
+```
+[Open-Meteo API]
+       |  1. Fetch completed daily rainfall (Fortaleza time) -> convert mm to dmm (u32)
+       v
+[SQLite WAL Queue] (INSERT OR IGNORE on station:day)
+       |  2. Simulate reading(station, day) on-chain (skip if identical; dead-letter if conflict)
+       v
+[Transaction Builder & Signer]
+       |  3. Build, simulate fees, sign, and persist (state=submitted, tx_hash, max_time) BEFORE send
+       v
+[Soroban RPC] --(retries + circuit breaker)--> [Stellar Ledger]
+       |                                             |
+       |  4. Poll getTransaction(tx_hash)            |  5. Emit reading / drought / upgrading events
+       v                                             v
+[Job Confirmed]                               [Event Indexer] --> [REST / SSE / Dashboard / Metrics]
+
 ```
 
-These are the moving parts, each in one file under [`src/`](src):
+## 4. Smart Contract & Schema Releases
 
-| Module | Job |
-|---|---|
-| [`artifacts.ts`](src/artifacts.ts) | Resolves the contract from the deployment artifacts, compares old and new artifacts (upgrade, redeploy or rollback), and watches the file with `fs.watch` plus a 5 s poll. If the file fails to parse, it keeps the last good copy. |
-| [`chain.ts`](src/chain.ts) | Thin Soroban RPC client. Covers simulation, `prepareTransaction`, signing, sending and polling for the result, plus a read of the instance entry to find which WASM is actually running. Every call goes through retries and the breaker. |
-| [`retry.ts`](src/retry.ts) | Classifies failures, computes full-jitter exponential backoff and runs the circuit breaker. |
-| [`keeper.ts`](src/keeper.ts) | A durable job queue with one job per `station:day`. It reads before it writes, saves the transaction hash before it sends, and reconciles after a crash. |
-| [`indexer.ts`](src/indexer.ts) | Polls `getEvents` from a cursor saved in the database. It decodes both event schemas and follows every contract ID in the artifact history. |
-| [`store.ts`](src/store.ts) | SQLite in WAL mode. Inserts are idempotent: the job key and the RPC event id are primary keys. |
-| [`weather.ts`](src/weather.ts) | Open-Meteo client. It keeps only completed days (Fortaleza time) and converts millimetres to tenths of a millimetre. |
-| [`keys.ts`](src/keys.ts) | Loads the reporter key from the environment or the Stellar CLI keystore and never logs it. |
-| [`api.ts`](src/api.ts) | REST, Prometheus metrics, SSE, admin endpoints with token auth, and the static dashboard. |
-| [`bus.ts`](src/bus.ts) + [`public/state.js`](public/state.js) | One reducer shared by the server snapshot, the live dashboard and recorded replays, so all three always agree. |
-| [`chaos.ts`](src/chaos.ts) | A local HTTP proxy that injects RPC failures at a chosen rate. It is used to prove the failure handling works. |
+The Soroban smart contract (`contracts/oracle/src/lib.rs`) is built with `soroban-sdk 27`. Both releases compile from the same Rust codebase—Release 2 enables `--features v2`—and preserve identical persistent storage layouts so in-place upgrades retain all historical readings without migration.
 
-The flow of one reading:
+| Feature / Interface | Release 1 (`default`) | Release 2 (`--features v2`) | 
+| ----- | ----- | ----- | 
+| `report(station, day, rain_dmm) -> bool` | Supported (returns `false` if identical reading exists) | Supported (identical signature & behavior) | 
+| `reading`, `latest`, `stations`, `admin`, `reporter`, `release` | Supported | Supported | 
+| `dry_streak(station) -> u32` | Not available | Supported (consecutive days `< 1.0 mm` / `10 dmm`) | 
+| `reading` event payload | `[day, rain]` (2-element tuple) | `[day, rain, dry_streak]` (3-element tuple) | 
+| `drought` event | Not emitted | Emitted when a station's `dry_streak` reaches `5` days | 
+| `upgrade(wasm_hash)` | Admin-only; emits `upgrading(from_release, new_wasm_hash)` | Identical | 
 
-```mermaid
-sequenceDiagram
-  participant W as Open-Meteo
-  participant K as Keeper
-  participant DB as SQLite
-  participant C as oracle (Soroban)
-  W->>K: petrolina 2026-11-30 = 0.7 mm
-  K->>DB: INSERT OR IGNORE job petrolina:20787 (7 dmm)
-  K->>C: simulate reading(petrolina, 20787)
-  alt already on-chain with the same value
-    C-->>K: Some(7) → mark confirmed (duplicate), send nothing
-  else on-chain with a different value
-    C-->>K: Some(9) → dead letter: ConflictingReading
-  else not on-chain
-    K->>K: build, prepare, sign → hash known
-    K->>DB: state=submitted, tx_hash, max_time   (before sending)
-    K->>C: sendTransaction
-    K->>C: getTransaction(hash) until SUCCESS / FAILED / EXPIRED
-    K->>DB: confirmed + ledger
-  end
+### On-Chain Contract Guardrails
+
+* **`ConflictingReading (#1)`**: Each `(station, day)` pair is immutable once written via `report()`. Attempting to submit a different rainfall value for an existing day is rejected on-chain so the automated keeper can never silently overwrite historical records.
+
+* **`ReadingTooLarge (#2)`**: Rejects daily totals exceeding `500.0 mm` (`5000 dmm`) as sensor or upstream data anomalies.
+
+* **`TooManyStations (#3)` & `InvalidDay (#4)`**: Enforces strict bounds on station registry size and epoch day ranges to prevent unbounded state growth.
+
+* **Role Separation**: Only `reporter` can invoke `report()`, and only `admin` can invoke `upgrade()` or `set_reporter()`. Compromising the hot service key cannot alter contract bytecode or reassign roles.
+
+* **Automatic TTL Extension**: Every state-mutating invocation extends the Time-To-Live (TTL) of instance and persistent storage entries to prevent archival expiration.
+
+## 5. Dynamic Contract Resolution & Drift Detection
+
+At startup, `vigia` reads deployment metadata from `caatinga.artifacts.json` rather than environment constants:
+
 ```
-
----
-
-## The contract and its two releases
-
-[`contracts/oracle/src/lib.rs`](contracts/oracle/src/lib.rs) is built with soroban-sdk 27. Both releases come from the same source: release 2 is compiled with the Cargo feature `v2`. Both use the same storage layout, so an in-place upgrade keeps every reading.
-
-| | Release 1 | Release 2 |
-|---|---|---|
-| `report(station, day, rain_dmm) -> bool` | ✓, returns `false` if the identical reading is already stored | ✓, the same |
-| `reading`, `latest`, `stations`, `admin`, `reporter`, `release` | ✓ | ✓ |
-| `dry_streak(station)` | — | ✓, consecutive days under 1.0 mm |
-| `reading` event data | `[day, rain]` | `[day, rain, dry_streak]` |
-| `drought` event | — | emitted when a streak reaches 5 days |
-| `upgrade(wasm_hash)` | admin only; emits `upgrading(from_release, new_wasm_hash)` | the same |
-
-Guards that make the contract a backstop:
-
-- `ConflictingReading` (#1): a station and day can be written once, and a different value is refused. Corrections need an explicit admin path. The keeper never silently overwrites.
-- `ReadingTooLarge` (#2): anything over 500.0 mm in one day is refused as implausible.
-- `TooManyStations` (#3) and `InvalidDay` (#4): bound storage growth.
-- Only `reporter` can `report`, and only `admin` can `upgrade` or `set_reporter`. Separating the two means the hot key in the service cannot change the contract's code.
-- Every write extends the TTL of instance and persistent entries.
-
----
-
-## Resolving the contract from deployment artifacts
-
-vigia starts by reading the deployment artifacts, not a constant:
-
-```ts
 // src/artifacts.ts
 const artifacts = await readArtifacts(projectDir);          // @caatinga/core
 const entry = artifacts.networks[network].contracts["oracle"];
-// validated: contractId must be a C… strkey, wasmHash 64 hex chars
+// Validated: contractId must be a valid C... strkey; wasmHash must be 64 hex chars
+
 ```
 
-Then it keeps asking:
+During runtime, `vigia` continuously reconciles three sources of truth:
 
-- **The file changes** (a deploy, an upgrade or a rollback rewrites it). `ArtifactWatcher` sees it within about 300 ms, or within 5 s via the poll if `fs.watch` misses it. `diffArtifacts` compares old and new: the same ID with a new hash is an upgrade; a new ID is a redeploy, so the keeper and indexer retarget; a history entry with reason `rollback` is a rollback.
-- **The chain changes without the file changing** (someone upgraded from another machine). Every 10 s (5 s in the demo) vigia reads the contract instance's ledger entry to get the WASM that is really running. A mismatch is reported as `sync: "drift"` in `/api/health`, on the dashboard and in the metric `vigia_artifact_in_sync 0`.
-- **The file is broken mid-write.** vigia keeps the last good copy and logs a warning; it does not crash.
-- **History.** The indexer reads events for every contract ID in the artifact history, so a redeploy does not orphan old events.
+1. **Filesystem Watcher (`fs.watch` + `5 s` poll)**: Detects local deployments, upgrades, or rollbacks within `~300 ms`. `diffArtifacts()` classifies transitions:
 
-[`caatinga.artifacts.json`](caatinga.artifacts.json) is committed. It is deployment output, not a secret, and it records the upgrade:
+   * *Same `contractId` + new `wasmHash`*: In-place upgrade.
 
-```jsonc
+   * *New `contractId`*: Full redeployment; keeper and indexer retarget dynamically.
+
+   * *History entry with `reason: "rollback"`*: Version rollback.
+
+2. **Direct Ledger Inspection (`10 s` interval)**: Queries the contract's ledger instance entry directly via Soroban RPC to inspect the live WASM hash running on-chain. If an external operator upgrades the contract from another host before updating local artifacts, `vigia` flags `sync: "drift"` in `/api/health`, updates the dashboard status badge, and sets `vigia_artifact_in_sync 0`.
+
+3. **Atomic Parse Protection**: If `caatinga.artifacts.json` is read mid-write and fails JSON validation, `vigia` logs a warning and retains the last valid artifact configuration in memory.
+
+4. **Multi-Contract Event Continuity**: The indexer queries events across every `contractId` listed in the artifact's `history` array, ensuring redeployments never orphan historical events.
+
+Committed artifact structure (`caatinga.artifacts.json`):
+
+```
 "oracle": {
   "contractId": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
-  "wasmHash":   "f32eefc4f84c93ed9f56f0cccd5e41c1e12031f1870c6c8ee0028f391931e51d",   // release 2
+  "wasmHash": "f32eefc4f84c93ed9f56f0cccd5e41c1e12031f1870c6c8ee0028f391931e51d",
   "upgradeStrategy": "in-place",
-  "history": [{ "wasmHash": "a9dd478d05673835075b75ef536d015d1c749caf87f9990f6cf3bdf42996d646",  // release 1
-                "reason": "upgrade", "upgradeType": "in-place", "supersededAt": "2026-12-07T01:34:20.289Z" }]
+  "history": [
+    {
+      "wasmHash": "a9dd478d05673835075b75ef536d015d1c749caf87f9990f6cf3bdf42996d646",
+      "reason": "upgrade",
+      "upgradeType": "in-place",
+      "supersededAt": "2026-12-07T01:34:20.289Z"
+    }
+  ]
 }
+
 ```
 
----
+## 6. Zero-Downtime In-Place Upgrades
 
-## Upgrading while the service runs
+Recorded timeline from a live testnet upgrade executed while `vigia` was actively backfilling and submitting transactions:
 
-This is the timeline from the recorded run. Session time is measured from the service's first start.
+| Elapsed Time | System Event | 
+| ----- | ----- | 
+| `0:00.0` | `vigia` boots on Release 1, resolves `CA3JFL65…` from artifacts, and starts backfilling `14 days × 6 stations`. | 
+| `2:40.0` | `npm run upgrade:v2` compiles Release 2 (`--features v2`), uploads WASM, and invokes `upgrade()` on-chain. | 
+| `2:58.1` | On-chain ledger probe detects active WASM `f32eefc4…`. Lifecycle emits `"Network now runs release 2"` (`sync: drift`). | 
+| `2:58.4` | Deployment CLI updates `caatinga.artifacts.json`; file watcher reconciles the upgrade and restores `sync: in-sync`. | 
+| `2:59.8` | Event indexer ingests the contract's `upgrading` event (ledger `6116722`, tx `f87dedf2…`). | 
+| `3:00.0+` | Subsequent `reading` events decode as schema v2 with `dry_streak` populated; queue drains uninterrupted. | 
+| `5:21.0` | Session concludes: **83 confirmed**, **2 dead-lettered (invalid test inputs)**, **0 lost**. | 
 
-| Session time | Event |
-|---|---|
-| 0:00 | vigia starts on release 1 and resolves `CA3JFL65…` from artifacts; backfill of 14 days × 6 stations begins |
-| 2:40 | `npm run upgrade:v2` starts: release 2 is built with `--features v2` and uploaded, then the contract is upgraded in place |
-| 2:58.1 | The chain check sees WASM `f32eefc4…` running. Status: **drift** (the chain is ahead of the file) and lifecycle "Network now runs release 2" |
-| 2:58.4 | The deploy tool rewrites `caatinga.artifacts.json`, the watcher sees an **upgrade** and status returns to in-sync |
-| 2:59.8 | The indexer picks up the contract's own `upgrading` event (ledger 6116722, tx `f87dedf2…`) |
-| 3:00 → | Readings now carry `dry_streak`, decoded as schema 2. The station cards show dry streaks, and the keeper keeps draining the queue |
-| 5:21 | Final queue: **83 confirmed, 2 dead, 0 lost** |
+### Why Upgrades Require Zero Restarts
 
-From the deploy tool's output in [media/scenario.log](media/scenario.log):
+* **ABI Stability**: `report(station, day, rain_dmm)` maintains an identical signature across releases.
 
-```text
-ctg | ✔ Upgrade complete
-ctg | ℹ Contract ID: CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM
-ctg | ℹ WASM hash: f32eefc4f84c93ed9f56f0cccd5e41c1e12031f1870c6c8ee0028f391931e51d
-ctg | ℹ Artifacts updated: …/vigia/caatinga.artifacts.json
-scenario: ctg upgrade exited 0
+* **Self-Describing Event Schemas**: The indexer inspects tuple arity on every `reading` event—2 elements decode as schema v1, 3 elements decode as schema v2—keeping historical and new events seamlessly queryable.
+
+* **Chain-Driven Feature Activation**: `vigia` queries `release()` on-chain before enabling Release 2 capabilities (`dry_streak` tracking), preventing premature feature activation when artifacts lag behind chain state.
+
+* **Ledger-Atomic Execution**: Soroban evaluates every in-flight transaction against the WASM bytecode active in the specific ledger in which it closes.
+
+## 7. Reliability: Retries, Circuit Breaker & Crash Recovery
+
+### Failure Classification (`src/retry.ts`)
+
+| Category | Trigger Conditions | Keeper Action | 
+| ----- | ----- | ----- | 
+| `transient` | HTTP `429`, HTTP `5xx`, `ECONNRESET`, `ETIMEDOUT`, `TRY_AGAIN_LATER`, socket hang-up | Full-jitter exponential backoff: `min(30s, 800ms × 2ⁿ) × random()` | 
+| `bad-seq` | `txBadSeq` | Immediate retry after refetching current account sequence number | 
+| `fee` | `txInsufficientFee` | Immediate retry after re-simulating Soroban resource fees | 
+| `permanent` | `Error(Contract, #1..#4)`, authorization failures | No retry; routed immediately to dead-letter queue with contract error code | 
+| `unknown` | Unclassified RPC or transport errors | Retried up to `VIGIA_MAX_ATTEMPTS`, then routed to dead-letter queue | 
+
+### Circuit Breaker
+
+After **5 consecutive upstream failures**, the circuit breaker trips to `open`, failing fast (`code: breaker-open`) for **12 seconds** to avoid hammering degraded RPC infrastructure. After the cooldown window, a single probe request is permitted (`half-open`); a successful response closes the breaker, while a failure re-opens it.
+
+### Three-Layer Idempotency & Crash Recovery
+
+1. **Deterministic Job Keys**: Jobs are keyed by `station:day` and inserted via `INSERT OR IGNORE`. Overlapping weather polls or backfills never enqueue duplicate work.
+
+2. **Read-Before-Write Simulation**: Prior to signing, the keeper simulates `reading(station, day)`. If the exact value is already stored on-chain, the job is marked confirmed without spending gas. If a conflicting value exists on-chain, the job is dead-lettered immediately.
+
+3. **Write-Ahead Transaction Hash Persistence**: Once built and signed, the transaction hash and expiration ledger (`max_time`) are committed to SQLite (`state = submitted`) **before** `sendTransaction` is called. If the host loses power or receives `SIGKILL` mid-broadcast, `vigia` reconciles every `submitted` job on startup via `getTransaction(tx_hash)`:
+
+   * `SUCCESS`: Marked confirmed with the exact ledger number.
+
+   * `FAILED`: Classified and handled according to failure rules.
+
+   * `NOT_FOUND` (past `max_time`): Transaction expired cleanly; requeued safely.
+
+   * `NOT_FOUND` (within `max_time`): Continues polling until finality or expiration.
+
+**Verified Crash Recovery Log (`media/scenario.log`):**
+
 ```
-
-Why the service survives:
-
-- Writes go through `report`, which keeps the same signature in both releases.
-- Decoding is driven by the data: a `reading` event with 2 values is schema 1, and one with 3 values is schema 2. Older events stay readable.
-- Features are driven by the running release. The service calls `release()` and enables `dry_streak` only once the chain reports release 2; it does not trust the file for that.
-- Jobs already in flight when the WASM changes are unaffected: Soroban executes each transaction against the code live in its ledger.
-
----
-
-<a id="reliability"></a>
-## Reliability: retries, breaker, idempotency, crash recovery
-
-### Failure classification ([`src/retry.ts`](src/retry.ts))
-
-| Kind | Examples | What vigia does |
-|---|---|---|
-| `transient` | HTTP 429 or 5xx, `ECONNRESET`, `ETIMEDOUT`, `TRY_AGAIN_LATER`, socket hang-up | Retry with full-jitter backoff, `min(30 s, 800 ms × 2ⁿ) × random` |
-| `bad-seq` | `txBadSeq` | Retry immediately; the account sequence is refetched on rebuild |
-| `fee` | `txInsufficientFee` | Retry immediately; the transaction is re-prepared and the resource fee re-simulated |
-| `permanent` | `Error(Contract, #1..#4)`, auth failures | No retry. The job becomes a **dead letter** with the contract's error name |
-| `unknown` | anything else | Retried up to `VIGIA_MAX_ATTEMPTS`, then dead letter |
-
-### Circuit breaker
-
-After 5 consecutive failures the breaker opens. RPC calls then fail fast with code `breaker-open` for 12 s, and a single probe is let through (half-open). A success closes the breaker; a failure opens it again. This keeps a struggling RPC node from being hammered, and in the demo the state change is visible on the dashboard.
-
-### Idempotency in three layers
-
-1. **The job key.** A `station:day` job is inserted with `INSERT OR IGNORE`. Fetching the weather again, restarting or backfilling twice never makes a second job.
-2. **Read before write.** Before sending, the keeper simulates `reading(station, day)`. If the same value is already on-chain, the job is confirmed as a duplicate and no fee is paid. If a different value is there, it is a conflict and goes to the dead letters.
-3. **Hash before send.** The transaction is fully built and signed, so its hash is known. The keeper saves `state=submitted, tx_hash, max_time` to SQLite and only then calls `sendTransaction`. If the process dies at any point after that, the restart finds the job in `submitted` and calls `getTransaction(hash)`:
-   - `SUCCESS`: confirmed, with the ledger number;
-   - `FAILED`: classified like any other error;
-   - `NOT_FOUND` after `max_time` has passed: the transaction can never land, so the job is safely requeued;
-   - `NOT_FOUND` before `max_time`: wait and ask again.
-
-The contract is the last line of defence: re-sending an identical reading returns `false` and changes nothing.
-
-### Crash test from the run
-
-```text
 01:33:15.285Z scenario: killed pid 22912 with paulo_afonso:20784 in flight
 01:33:19.290Z scenario: restarting vigia on the same database
 lifecycle  Reconciling 1 in-flight transaction — looked up by hash, never re-sent blindly
 lifecycle  paulo_afonso:20784 was already confirmed in ledger 6116710 — tx 72fb97bc05… found by hash; nothing re-sent
+
 ```
 
-The full transaction hash is `72fb97bc0516b5e2186554b1948c50799fd810bb96f0dd2500769c111a0ea1ba`, and the contract holds exactly one reading for that day.
+### Graceful Shutdown
 
-Full evidence, including the chaos numbers, the breaker transitions and the dead letters, is in [docs/FAILURE_EVIDENCE.md](docs/FAILURE_EVIDENCE.md).
+On `SIGINT` or `SIGTERM`, `vigia` halts the artifact watcher and event indexer, allows any active transaction submission up to `20 s` to complete, flushes SQLite WAL checkpoints, and exits cleanly.
 
-### Shutdown
+## 8. HTTP, SSE & Prometheus API Reference
 
-On `SIGINT` or `SIGTERM` vigia stops the watcher and indexer, lets the keeper finish the job in hand (up to 20 s), closes SQLite and exits. If it is killed harder than that, the reconciliation above takes over. (On Windows, Node cannot catch a signal sent by another process, which is one more reason the reconciliation path matters.)
+Default base URL: `http://localhost:8787`. All endpoints return `application/json` unless noted.
 
----
+| Method & Endpoint | Description | 
+| ----- | ----- | 
+| `GET /api/health` | Returns `200` when RPC is reachable, circuit breaker is closed, and local artifacts match on-chain WASM; returns `503` otherwise. Includes uptime, contract release, sync status, lag, and queue counts. | 
+| `GET /api/contract` | Returns resolved contract metadata (`resolvedFrom`, `contractId`, `release`, `wasmHash`, `chainWasmHash`, `sync`, enabled features, and `history`). | 
+| `GET /api/state` | Returns the complete application state snapshot consumed by the dashboard. | 
+| `GET /api/stations` | Lists all six Caatinga monitoring stations with latest rainfall reading, active dry streak, and drought status. | 
+| `GET /api/stations/:id/readings` | Returns confirmed historical readings for a single station, ordered newest first. | 
+| `GET /api/events` | Paginated event feed supporting `?type=&station=&contract=&limit=&before=` filters across `reading`, `drought`, `upgrading`, and `reporter_set` events. | 
+| `GET /api/jobs` | Inspects keeper queue entries filtered by `?state=&limit=` (`queued`, `submitted`, `retry_wait`, `confirmed`, `dead`). | 
+| `GET /api/metrics` | Prometheus text exposition format (`vigia_jobs{state}`, `vigia_retries_total`, `vigia_rpc_errors_total`, `vigia_dead_letters_total`, `vigia_events_indexed`, `vigia_index_lag_ledgers`, `vigia_contract_release`, `vigia_breaker_open`, `vigia_artifact_in_sync`). | 
+| `GET /api/stream` | Server-Sent Events (`text/event-stream`) emitting an initial state snapshot followed by real-time lifecycle, job, and event updates. | 
+| `POST /api/admin/chaos` | Configures fault-injection failure rate (`{"rate": 0.45}`). Requires Bearer auth. | 
+| `POST /api/admin/readings` | Enqueues a manual station reading (`{"station", "day", "rain_dmm"}`). Requires Bearer auth. | 
+| `POST /api/admin/pause` | Pauses or resumes keeper job execution (`{"paused": true}`). Requires Bearer auth. | 
 
-## API reference
+> **Admin Authentication:** `/api/admin/*` endpoints require `Authorization: Bearer $VIGIA_ADMIN_TOKEN` (verified using constant-time comparison). When `VIGIA_ADMIN_TOKEN` is unset, all admin routes return `403 Forbidden`. Captured API payloads are available in `media/api/`.
 
-The default address is `http://localhost:8787`. All responses are JSON unless noted.
+## 9. Operations Dashboard
 
-| Method & path | Description |
-|---|---|
-| `GET /api/health` | `200` when RPC is reachable, the breaker is not open and the artifact matches the chain; `503` otherwise. Returns status, uptime, contract `{release, sync}`, breaker, lag in ledgers and queue counts |
-| `GET /api/contract` | The resolved contract: `resolvedFrom`, `contractId`, `release`, `wasmHash`, chain WASM, `sync`, enabled `features`, and the artifact `history` |
-| `GET /api/state` | The full reducer snapshot, the same one the dashboard renders |
-| `GET /api/stations` | The six stations, each with its latest reading, dry streak and drought flag |
-| `GET /api/stations/:id/readings` | Confirmed readings for one station, newest first |
-| `GET /api/events?type=&station=&contract=&limit=&before=` | Indexed contract events (`reading`, `drought`, `upgrading`, `reporter_set`) with ledger, tx hash and schema version |
-| `GET /api/jobs?state=&limit=` | Keeper jobs: `queued`, `submitted`, `retry_wait`, `confirmed` or `dead`, with the last error |
-| `GET /api/metrics` | Prometheus text format: `vigia_jobs{state}`, `vigia_retries_total`, `vigia_rpc_errors_total`, `vigia_dead_letters_total`, `vigia_events_indexed`, `vigia_index_lag_ledgers`, `vigia_contract_release`, `vigia_breaker_open`, `vigia_artifact_in_sync` |
-| `GET /api/stream` | Server-Sent Events: a snapshot first, then every signal live |
-| `POST /api/admin/chaos` `{"rate":0.45}` | Sets the injected RPC failure rate |
-| `POST /api/admin/readings` `{"station","day","rain_dmm"}` | Queues a manual reading or correction (the contract still refuses conflicts) |
-| `POST /api/admin/pause` `{"paused":true}` | Pauses or resumes the keeper |
+Available at `http://localhost:8787`, the web console is self-contained with locally bundled variable fonts (`@fontsource-variable` for Bricolage Grotesque, Inter, and JetBrains Mono) and zero external CDN dependencies.
 
-The admin endpoints need `Authorization: Bearer $VIGIA_ADMIN_TOKEN`, which is compared in constant time. If no token is configured, they always answer `403`.
+* **Top Telemetry Bar**: Displays active Stellar network, resolved contract ID, running contract release (`v1` / `v2`), artifact-to-chain sync indicator, circuit breaker state, service uptime, and latest indexed ledger.
 
-Real responses captured at the end of the demo run are in [`media/api/`](media/api/).
+* **`[01] Stations`**: Live rainfall readings, 14-day precipitation bar charts (highlighting dry days in amber), and active dry-streak counters.
 
----
+* **`[02] Keeper Queue`**: Real-time job counters by state and live job transition feed.
 
-## The dashboard
+* **`[03] Contract Lifecycle`**: Chronological audit log of artifact resolutions, in-place upgrades, drift alerts, breaker transitions, and crash reconciliations.
 
-Open `http://localhost:8787`. Its style is dark ink, paper-white type, a lime signal colour and bracketed section numbers. It is set in Bricolage Grotesque, Inter and JetBrains Mono, which are served locally from `@fontsource-variable`, so the page needs no CDN.
+* **`[04] Failure Handling`**: Active error rates, breaker state, and recent retry attempts with computed jitter delays.
 
-- **Header chips**: network, contract ID, running release, artifact ⇄ chain sync, breaker state, uptime and ledger.
-- **[01] Stations**: latest rainfall, a 14-day bar chart (dry days in amber) and the dry streak. Before the upgrade the streak reads "needs release 2".
-- **[02] Keeper queue**: counts by state and the latest jobs, each flashing as it changes state.
-- **[03] Contract lifecycle**: resolutions, upgrades, drift, chaos, breaker and reconciliation, newest first.
-- **[04] Failure handling**: the injected failure rate, the breaker state and the latest retries with their delays.
-- **[05] Indexed events**: the decoded event feed, tagged `v1` or `v2` by schema.
+* **`[05] Indexed Events`**: Live decoded contract event stream tagged by schema version (`v1` or `v2`).
 
-The dashboard also replays recorded sessions: `/?replay=/replay/session.jsonl` runs the same reducer over a recording. That is how the video was made, from real data with nothing mocked.
+* **Deterministic Session Replay**: Opening `/?replay=/replay/session.jsonl` feeds recorded event logs through the exact same state reducer (`public/state.js`) to inspect past incidents or upgrades frame by frame.
 
----
+## 10. Configuration Reference
 
-## Configuration
+All settings are configurable via environment variables (see `.env.example`):
 
-Every setting is an environment variable with a safe default. See [`.env.example`](.env.example).
+| Variable | Default | Description | 
+| ----- | ----- | ----- | 
+| `VIGIA_NETWORK` | `testnet` | Target Stellar network key in `caatinga.config.ts` and `caatinga.artifacts.json`. | 
+| `VIGIA_CONTRACT` | `oracle` | Contract identifier key within the deployment artifacts file. | 
+| `VIGIA_REPORTER_IDENTITY` | `vigia-reporter` | Stellar CLI keystore identity used to sign `report()` transactions. | 
+| `VIGIA_REPORTER_SECRET` | — | Raw `S…` secret key override for secret managers (takes precedence over CLI identity). | 
+| `VIGIA_ADMIN_TOKEN` | — | Bearer token enabling `/api/admin/*` routes. Disabled when unset. | 
+| `PORT` / `HOST` | `8787` / `127.0.0.1` | HTTP server bind port and interface. | 
+| `VIGIA_DB` | `data/vigia.db` | Path to the SQLite database file. | 
+| `VIGIA_BACKFILL_DAYS` | `7` | Number of historical days to backfill on initial startup. | 
+| `VIGIA_WEATHER_EVERY_MS` | `900000` | Polling interval (`15 min`) for fetching Open-Meteo telemetry. | 
+| `VIGIA_MAX_ATTEMPTS` | `8` | Maximum retry attempts before moving a failing job to the dead-letter queue. | 
+| `VIGIA_TX_TIMEOUT_SEC` | `45` | Transaction time-bounds validity window (`max_time`). | 
+| `VIGIA_INDEX_EVERY_MS` | `4000` | Polling interval (`4 s`) for Soroban event indexing. | 
+| `VIGIA_CHAIN_CHECK_EVERY_MS` | `10000` | Interval (`10 s`) for verifying live on-chain WASM bytecode against local artifacts. | 
+| `VIGIA_CHAOS_RPC_FAIL_RATE` | `0` | Initial RPC fault-injection rate (`0.0`–`1.0`) for resilience testing. | 
+| `VIGIA_RECORD` | — | Optional file path to append JSONL telemetry frames for deterministic replay. | 
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `VIGIA_NETWORK` | `testnet` | The Stellar network to resolve from `caatinga.config.ts` and the artifacts |
-| `VIGIA_CONTRACT` | `oracle` | The contract name in the artifacts |
-| `VIGIA_REPORTER_IDENTITY` | `vigia-reporter` | The Stellar CLI identity to sign with |
-| `VIGIA_REPORTER_SECRET` | — | Alternative to the identity, for secret managers. Never commit it |
-| `VIGIA_ADMIN_TOKEN` | — | Bearer token for `/api/admin/*`. Leave it unset to disable admin |
-| `PORT` / `HOST` | `8787` / `127.0.0.1` | Where the API listens |
-| `VIGIA_DB` | `data/vigia.db` | SQLite file |
-| `VIGIA_BACKFILL_DAYS` | `7` | Days to backfill on first start |
-| `VIGIA_WEATHER_EVERY_MS` | `900000` | How often to fetch the weather |
-| `VIGIA_MAX_ATTEMPTS` | `8` | Attempts before a job becomes a dead letter |
-| `VIGIA_TX_TIMEOUT_SEC` | `45` | Transaction validity window (`max_time`) |
-| `VIGIA_CHAOS_RPC_FAIL_RATE` | `0` | Start with failure injection on (demo only) |
-| `VIGIA_INDEX_EVERY_MS` / `VIGIA_CHAIN_CHECK_EVERY_MS` | `4000` / `10000` | Indexer poll and on-chain WASM check intervals |
-| `VIGIA_RECORD` | — | Append every signal to a JSONL file (used for replays and the video) |
+## 11. Deployment & Upgrade Lifecycle
 
----
+`caatinga.config.ts` controls build feature flags and deployment arguments:
 
-## Deploying and upgrading on Stellar
-
-[`caatinga.config.ts`](caatinga.config.ts) chooses the release with one environment variable:
-
-```ts
+```
 const release = process.env.ORACLE_RELEASE ?? "2";
-// buildFeatures are passed straight to `stellar contract build`
 buildFeatures: release === "1" ? [] : ["--features", "v2"],
 deployArgs: { admin: "${source.address}", reporter: "GABKJ2V5…YM4W" },
+
 ```
 
-| Step | Command | Result |
-|---|---|---|
-| Check the toolchain | `npm run doctor` | `ctg doctor` |
-| Build | `npx ctg build oracle` | WASM in `contracts/oracle/target/wasm32v1-none/release/` |
-| Deploy release 1 | `npm run deploy:v1` | Contract created; `caatinga.artifacts.json` written |
-| Upgrade to release 2 | `npm run upgrade:v2` | Same contract ID, new WASM; the old hash moves to `history` |
-| Inspect | `npm run status` | `ctg status` and `ctg inspect oracle` |
+| Lifecycle Stage | Command | Outcome | 
+| ----- | ----- | ----- | 
+| **Verify Toolchain** | `npm run doctor` | Executes `ctg doctor` to validate Rust, Stellar CLI, and target toolchains. | 
+| **Compile WASM** | `npx ctg build oracle` | Outputs optimized WASM binary to `contracts/oracle/target/wasm32v1-none/release/`. | 
+| **Initial Deploy (v1)** | `npm run deploy:v1` | Deploys Release 1 to Stellar and initializes `caatinga.artifacts.json`. | 
+| **In-Place Upgrade (v2)** | `npm run upgrade:v2` | Uploads Release 2 WASM, upgrades contract in place, and archives v1 hash in `history`. | 
+| **Inspect Deployment** | `npm run status` | Runs `ctg status` and `ctg inspect oracle` against the active network. | 
 
-The testnet deployment that is live today:
+### Active Testnet Deployment Details
 
-- **Contract:** `CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM`
-- **Release 1 WASM:** `a9dd478d05673835075b75ef536d015d1c749caf87f9990f6cf3bdf42996d646`
-- **Release 2 WASM:** `f32eefc4f84c93ed9f56f0cccd5e41c1e12031f1870c6c8ee0028f391931e51d`
-- **Admin:** `GBLHMPEAXOLU4WPX4VQINSJHLEAVK2Y6NO2T32RYQN5QERLO5SIRVWXA`
-- **Reporter:** `GABKJ2V5L3IQ3RAJZ6HJJ3L3GF5ZZMBKTAUIT63OJKLAE57YULLBYM4W`
+* **Contract Address:** `CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM`
 
----
+* **Release 1 WASM Hash:** `a9dd478d05673835075b75ef536d015d1c749caf87f9990f6cf3bdf42996d646`
 
-## Tests
+* **Release 2 WASM Hash:** `f32eefc4f84c93ed9f56f0cccd5e41c1e12031f1870c6c8ee0028f391931e51d`
 
-```bash
-npm test            # everything
-npm run test:js     # 38 Node tests
-npm run test:contract   # 23 contract tests: release 1 suite, then release 1 + 2 suites with --features v2
-npm run typecheck   # tsc --noEmit, strict
+* **Admin Public Key:** `GBLHMPEAXOLU4WPX4VQINSJHLEAVK2Y6NO2T32RYQN5QERLO5SIRVWXA`
+
+* **Reporter Public Key:** `GABKJ2V5L3IQ3RAJZ6HJJ3L3GF5ZZMBKTAUIT63OJKLAE57YULLBYM4W`
+
+## 12. Test Suite & Verification
+
+`vigia` ships with **61 automated tests** covering both the Node.js backend and the Rust Soroban contract:
+
+```
+npm test                # Execute all Node.js, contract, and typecheck suites
+npm run test:js         # 38 Node.js unit and integration tests
+npm run test:contract   # 23 Soroban contract tests (Release 1 + Release 2 with --features v2)
+npm run typecheck       # Strict TypeScript verification (tsc --noEmit)
+
 ```
 
-What they cover:
+### Coverage Matrix
 
-- **retry**: classification of every failure kind, backoff bounds and breaker transitions (closed, open, half-open, closed).
-- **artifacts**: resolution, validation, and diffs for upgrade, redeploy and rollback. A corrupt file keeps the last good copy, and the watcher reacts to rewrites.
-- **store**: idempotent enqueue, ordering, state transitions and event de-duplication.
-- **decode**: v1 and v2 `reading` events, `drought`, `upgrading`, `reporter_set`, and unknown topics.
-- **keeper**, against a fake chain:
-  - an already-on-chain value is skipped and a conflict goes to the dead letters;
-  - transient errors are retried and permanent errors are not;
-  - after a crash, an in-flight transaction found by hash is not re-sent;
-  - an `EXPIRED` transaction is requeued;
-  - the chaos proxy really injects failures.
-- **contract**:
-  - auth;
-  - an idempotent re-report;
-  - the conflict, too-large and too-many-stations errors;
-  - TTL bumps;
-  - the admin-only upgrade and its event;
-  - for release 2: dry streaks, the drought event at 5 days, and the v2 event shape.
+* **Retry & Circuit Breaker (`test/retry.test.ts`)**: Error classification accuracy, full-jitter backoff ceilings, and state transitions (`closed` → `open` → `half-open` → `closed`).
 
----
+* **Artifact Resolution (`test/artifacts.test.ts`)**: Strkey/hash validation, diff detection (`upgrade`, `redeploy`, `rollback`), corrupt JSON resilience, and `fs.watch` triggers.
 
-## The demo scenario and the video
+* **SQLite Store (`test/store.test.ts`)**: Idempotent job enqueueing, deterministic ordering, state machine transitions, and event deduplication.
 
-[`scripts/scenario.ts`](scripts/scenario.ts) is the script behind the video. It starts vigia on a fresh database and then:
+* **Event Decoder (`test/decode.test.ts`)**: Schema v1 and v2 `reading` tuples, `drought`, `upgrading`, `reporter_set`, and graceful handling of unknown event topics.
 
-1. waits 50 s while the backfill writes;
-2. turns chaos on at 45% for 30 s, then 85% for 15 s to trip the breaker, then off;
-3. waits for the first `"sent":true` log line and sends `SIGKILL`;
-4. restarts on the same database and watches the reconciliation;
-5. submits a conflicting correction and a 999.9 mm reading through the admin API;
-6. runs `ctg upgrade oracle` while vigia is writing;
-7. waits for the queue to drain, then saves API snapshots to `media/api/`.
+* **Keeper Integration (`test/keeper.test.ts`)**: Read-before-write skipping, conflict dead-lettering, transient retries vs. permanent failures, post-crash hash reconciliation, expired transaction requeueing, and chaos proxy fault injection.
 
-Every signal is recorded to `media/session.jsonl`. The video in [`video/`](video) is rendered from that recording:
+* **Soroban Contract (`contracts/oracle/src/test.rs`)**: Reporter/admin authorization checks, idempotent duplicate reports, `ConflictingReading` / `ReadingTooLarge` / `TooManyStations` errors, TTL extensions, admin-only upgrades, and Release 2 dry-streak/drought emission logic.
 
-- **Picture.** Puppeteer steps the dashboard's replay mode frame by frame inside a motion-designed stage (`stage.html` and `timeline.js`). The spring animations are pure functions of time, so a render is deterministic.
-- **Narration.** Text-to-speech (`narration.json`).
-- **Music and sound.** Score and effects are synthesized from code in `music.mjs`: a 104 BPM A-minor bed, whooshes on scene cuts, a glitch on each retry, a thud on the kill and a riser on the upgrade.
-- **Mix.** ffmpeg ducks the music under the voice with side-chain compression and normalises to −14 LUFS.
+## 13. End-to-End Chaos & Recovery Verification
 
-```bash
+`scripts/scenario.ts` automates a full-lifecycle verification suite against live Stellar testnet infrastructure:
+
+1. Boots `vigia` against a clean SQLite database and initiates historical backfill writes.
+
+2. Activates the chaos proxy at a **45%** RPC failure rate for `30 s`, escalates to **85%** for `15 s` to trip the circuit breaker, and restores normal network conditions.
+
+3. Traps the first confirmed outbound broadcast log (`"sent":true`) and terminates the process immediately via `SIGKILL`.
+
+4. Restarts `vigia` on the existing database to verify write-ahead transaction hash reconciliation without duplicate submission.
+
+5. Submits a conflicting historical overwrite and an out-of-range `999.9 mm` reading via `/api/admin/readings` to verify dead-letter routing.
+
+6. Executes `ctg upgrade oracle` in place while active queue writes are draining.
+
+7. Archives final REST/Prometheus snapshots into `media/api/` and structured telemetry into `media/session.jsonl`.
+
+The accompanying walkthrough video (`media/vigia-demo.mp4`) is rendered deterministically from `media/session.jsonl` using Puppeteer frame capture, synthesized audio cues (`video/music.mjs`), and FFmpeg `-14 LUFS` loudness normalization:
+
+```
 cd video && npm install
-node build-data.mjs && node render.mjs     # → media/vigia-demo.mp4
-node render.mjs --stills 20,91,125         # single frames for review
+node build-data.mjs && node render.mjs     # Renders media/vigia-demo.mp4
+node render.mjs --stills 20,91,125         # Exports individual verification frames
+
 ```
 
----
+## 14. Project Structure
 
-## Project layout
+```
+contracts/oracle/        Soroban smart contract (Rust) & unit tests (v1 default, v2 via --features v2)
+caatinga.config.ts       Network, build feature, and deployment parameter configuration
+caatinga.artifacts.json  Live deployment artifact registry (source of truth for contract resolution)
+src/                     Backend keeper, indexer, artifact watcher, retry/breaker engine, and HTTP/SSE API
+public/                  Zero-CDN operations dashboard (index.html, style.css, app.js, state.js)
+test/                    Node.js unit and integration test suites (node:test)
+scripts/scenario.ts      Automated end-to-end fault-injection and live upgrade verification runner
+media/                   Recorded session logs, API snapshots, and walkthrough video
+video/                   Deterministic session replay renderer and audio synthesizer
+docs/                    Operational guides (KEY_MANAGEMENT.md, FAILURE_EVIDENCE.md, BUILD_NOTES.md)
 
-```text
-contracts/oracle/        Soroban contract (release 1 default, release 2 = --features v2) + tests
-caatinga.config.ts       deploy config: contract, build features, deploy args, networks
-caatinga.artifacts.json  deployment output — the source of truth vigia reads
-src/                     the service (see Architecture)
-public/                  dashboard: index.html, style.css, app.js, state.js (shared reducer)
-test/                    node:test suites
-scripts/scenario.ts      the recorded end-to-end demo
-media/                   demo recording, scenario log, API snapshots, the video
-video/                   the film: stage, timeline, narration, synthesized score, renderer
-docs/                    key management, failure evidence, build notes
 ```
 
----
+## 15. Known Constraints & Roadmap
 
-## Limitations and roadmap
+### Current Operational Constraints
 
-These are true today:
+* **Single-Leader Keeper**: While SQLite write locks and on-chain idempotency prevent duplicate writes if two instances share a database, active multi-node leader election is not yet implemented.
 
-- There is one keeper process. Two instances against one database are safe, because SQLite locks and the contract refuses duplicates, but they are not coordinated. Leader election is not built.
-- Corrections are refused by design (`ConflictingReading`). A real oracle would want an admin-signed `correct()` with an audit event. That is not built.
-- Open-Meteo is a modelled reanalysis, not a rain gauge. It is good enough to exercise the system, not to settle insurance claims.
-- Counters in `/api/metrics` reset when the process restarts. In the demo snapshot, `vigia_retries_total 0` belongs to the second process, which saw no injected failures. The 59 retries happened in the first process and are in `session.jsonl`.
-- Graceful-shutdown signals cannot be demonstrated on Windows; crash reconciliation covers that case.
+* **Immutable Historical Readings**: By design, `report()` rejects updates to already-committed `(station, day)` keys (`ConflictingReading`). Authenticated administrative corrections require a dedicated contract entrypoint.
 
-Ideas not built yet:
+* **Reanalysis Weather Source**: Open-Meteo provides gridded reanalysis data suitable for regional monitoring and oracle pipelines, rather than hardware-attested physical rain gauges.
 
-- [ ] Multi-instance keepers with a lease row in the database
-- [ ] An admin correction flow, and release 3 with `correct()`
-- [ ] Mainnet config with a hardware or KMS signer
-- [ ] Webhooks on `drought` events
-- [ ] A `ctg`-level artifact watch API, instead of `fs.watch` (see the friction log)
+* **Process-Local Metrics**: In-memory Prometheus counters (`/api/metrics`) reset across process restarts (persistent counts remain stored in SQLite and `session.jsonl`).
 
----
+* **Windows Signal Semantics**: POSIX `SIGTERM`/`SIGINT` graceful shutdown hooks cannot be triggered externally by another process on Windows; crash recovery reconciliation handles abrupt termination on Windows hosts.
 
-## FAQ
+### Planned Enhancements
 
-**Why not hardcode the contract ID in `.env`?** The ID would go stale the first time someone redeployed. The deploy step already writes the truth to the artifacts file, so vigia reads that and checks it against the chain.
+* **Multi-Instance Lease Coordination**: SQLite/distributed lease locking for active-passive high-availability keeper deployments.
 
-**What if someone upgrades from another machine and my artifacts file is old?** vigia polls the WASM that is actually on-chain. The mismatch shows up as `sync: drift`, `/api/health` returns 503, and `vigia_artifact_in_sync` drops to 0. vigia keeps working, because `report` has the same signature, and it tells you the file is stale.
+* **Audited Admin Corrections (Release 3)**: Add an admin-signed `correct(station, day, new_rain_dmm)` contract method that emits a dedicated `corrected` audit event.
 
-**Can a crash double-write a reading?** No. The hash is saved before sending and looked up after a restart, and the contract would refuse a second, different value anyway. Re-sending an identical value is a no-op that returns `false`.
+* **Mainnet KMS & Hardware Signer Support**: Pluggable signing adapters for AWS KMS, GCP Cloud KMS, and hardware security modules.
 
-**Why are amounts in "dmm"?** Tenths of a millimetre as a `u32`. Soroban has no floats, and 0.1 mm is the resolution weather services report.
+* **Outbound Drought Webhooks**: Configurable HTTP webhook dispatchers triggered whenever a station emits an on-chain `drought` event.
 
-**Why "vigia"?** Portuguese for *watchman* or *lookout*: the one who stays up so the others don't have to.
+* **Native Artifact Watch API**: Upstream integration with `@caatinga/core` event emitters to complement filesystem polling.
 
----
+## 16. FAQ
 
-<sub>Built on Stellar · Soroban smart contracts. MIT licensed.</sub>
+**Why resolve the contract ID from `caatinga.artifacts.json` instead of `.env`?**
+Environment variables go stale immediately after a redeployment or network migration. Because deployment tooling writes the canonical `contractId` and `wasmHash` directly to `caatinga.artifacts.json`, reading and watching that file guarantees `vigia` always targets the active deployment without manual configuration edits.
+
+**What happens if another operator upgrades the contract on-chain before updating local artifacts?**
+`vigia` polls the live WASM bytecode hash directly from the Stellar ledger every `10 s`. When the on-chain hash diverges from `caatinga.artifacts.json`, `vigia` flags `sync: "drift"`, switches `/api/health` to `503`, and sets `vigia_artifact_in_sync` to `0`—while continuing to process readings uninterrupted because `report()` maintains ABI compatibility across releases.
+
+**Can a process crash or power loss cause a duplicate reading submission?**
+No. `vigia` persists the signed transaction hash to SQLite *before* calling `sendTransaction`. On restart, it queries `getTransaction(tx_hash)` to reconcile the exact ledger outcome before deciding whether to requeue. Even if a duplicate were ever broadcast, the smart contract's `report()` function is idempotent and returns `false` without mutating state.
+
+**Why are rainfall amounts represented in `dmm`?**
+Soroban smart contracts operate on deterministic integer arithmetic without floating-point types. Storing tenths of a millimeter as `u32` (`12.4 mm` -> `124 dmm`) preserves standard `0.1 mm` meteorological resolution with zero rounding ambiguity.
+
+**What does "vigia" mean?**
+*Vigia* is Portuguese for watchman or lookout—a service that stays awake continuously to monitor the chain, guard data integrity, and handle failures automatically.
+
+Built on **Stellar** · Powered by **Soroban** smart contracts · **MIT License**
