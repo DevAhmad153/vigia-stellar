@@ -1,0 +1,83 @@
+{
+  "status": 200,
+  "body": [
+    {
+      "id": "petrolina",
+      "label": "Petrolina",
+      "state": "PE",
+      "lat": -9.389,
+      "lon": -40.503,
+      "station": "petrolina",
+      "readings": 14,
+      "latest_day": 20792,
+      "latest_rain": 1,
+      "dry_streak": 2,
+      "droughts": 0
+    },
+    {
+      "id": "juazeiro_norte",
+      "label": "Juazeiro do Norte",
+      "state": "CE",
+      "lat": -7.213,
+      "lon": -39.315,
+      "station": "juazeiro_norte",
+      "readings": 14,
+      "latest_day": 20792,
+      "latest_rain": 2,
+      "dry_streak": 0,
+      "droughts": 0
+    },
+    {
+      "id": "campina_grande",
+      "label": "Campina Grande",
+      "state": "PB",
+      "lat": -7.231,
+      "lon": -35.881,
+      "station": "campina_grande",
+      "readings": 14,
+      "latest_day": 20792,
+      "latest_rain": 20,
+      "dry_streak": 0,
+      "droughts": 0
+    },
+    {
+      "id": "mossoro",
+      "label": "Mossoró",
+      "state": "RN",
+      "lat": -5.188,
+      "lon": -37.344,
+      "station": "mossoro",
+      "readings": 14,
+      "latest_day": 20792,
+      "latest_rain": 17,
+      "dry_streak": 0,
+      "droughts": 0
+    },
+    {
+      "id": "quixada",
+      "label": "Quixadá",
+      "state": "CE",
+      "lat": -4.971,
+      "lon": -39.015,
+      "station": "quixada",
+      "readings": 14,
+      "latest_day": 20792,
+      "latest_rain": 0,
+      "dry_streak": 2,
+      "droughts": 0
+    },
+    {
+      "id": "paulo_afonso",
+      "label": "Paulo Afonso",
+      "state": "BA",
+      "lat": -9.406,
+      "lon": -38.214,
+      "station": "paulo_afonso",
+      "readings": 14,
+      "latest_day": 20792,
+      "latest_rain": 3,
+      "dry_streak": 2,
+      "droughts": 0
+    }
+  ]
+}
