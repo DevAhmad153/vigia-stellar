@@ -1,0 +1,12 @@
+[
+  {"id": "s1", "text": "Smart contracts change. They get upgraded, redeployed, rolled back. And the services around them usually find out the hard way. This is vigia."},
+  {"id": "s2", "text": "vigia watches the rain over Brazil's semi-arid Caatinga. It pulls daily rainfall for six towns from Open-Meteo, writes every reading to a Soroban oracle contract, and indexes the contract's events behind a queryable API."},
+  {"id": "s3", "text": "There's no contract ID anywhere in the code. vigia resolves it from the deployment artifacts written when the contract went live on Stellar. It checks that the network is really running that WASM, and it refuses to write unless its key is the contract's reporter."},
+  {"id": "s4", "text": "This is a real run on testnet, recorded and replayed through the actual dashboard. The keeper backfills two weeks of rain. Each reading is keyed by station and day, so it's written exactly once. Days already on-chain are read back, never sent again."},
+  {"id": "s5", "text": "Now we break things. A fault-injection proxy fails almost half of all RPC calls, with five-oh-threes, dropped connections and rate limits. vigia retries with exponential backoff and jitter. At eighty-five percent, the circuit breaker opens, waits, probes, and closes again."},
+  {"id": "s6", "text": "Then we kill the process while a transaction is in flight. On restart, vigia finds the hash it saved before sending, looks it up on the ledger, and marks it confirmed. Nothing is sent twice."},
+  {"id": "s7", "text": "Some failures should never be retried. A correction that contradicts the chain, and a ninety-centimetre downpour, are refused by the contract, and parked as dead letters."},
+  {"id": "s8", "text": "And now, the upgrade. With vigia still running, release two is built and the contract is upgraded in place on Stellar. vigia sees the upgrade event, the new WASM on-chain, and the new artifact. Release two adds dry-day streaks, and they show up straight away. No restart. No redeploy. No config change."},
+  {"id": "s9", "text": "Everything is queryable: health, contract lifecycle, stations, events, and Prometheus metrics. And the keys never touch the repo. They live in the Stellar CLI keystore, or your secret manager."},
+  {"id": "s10", "text": "vigia. Built on Stellar."}
+]
