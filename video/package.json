@@ -1,0 +1,14 @@
+{
+  "name": "vigia-film",
+  "private": true,
+  "type": "module",
+  "description": "Renders the vigia demo film: a code-driven stage plus the real dashboard replaying a recorded testnet session, with narration and an original synthesised score.",
+  "scripts": {
+    "voice": "python voice.py",
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "puppeteer-core": "^24.0.0"
+  }
+}
