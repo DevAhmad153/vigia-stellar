@@ -1,0 +1,33 @@
+2026-12-07T01:31:19.879Z scenario: start vigia (fresh local database, 14-day backfill)
+2026-12-07T01:31:24.586Z scenario: service is up
+2026-12-07T01:32:14.596Z scenario: queue {"confirmed":27,"queued":57}
+2026-12-07T01:32:14.597Z scenario: chaos on, 45% of RPC requests fail (503 / connection reset / 429)
+2026-12-07T01:32:44.620Z scenario: chaos up to 85% for 15 s to trip the circuit breaker
+2026-12-07T01:32:59.633Z scenario: chaos off
+2026-12-07T01:33:14.647Z scenario: waiting for a transaction to be in flight, then killing the process (no shutdown hook runs)
+2026-12-07T01:33:15.285Z scenario: killed pid 22912 with paulo_afonso:20784 in flight
+2026-12-07T01:33:19.290Z scenario: restarting vigia on the same database
+2026-12-07T01:33:24.929Z scenario: service is back
+2026-12-07T01:33:44.933Z scenario: operator submits two readings the contract must refuse
+2026-12-07T01:33:44.937Z   conflicting value for campina_grande:20785: 14 on chain, sending 69
+2026-12-07T01:33:44.949Z   implausible value: campina_grande day 20755 = 999.9 mm
+2026-12-07T01:33:59.952Z scenario: building release 2 and running `ctg upgrade oracle` while vigia keeps running
+2026-12-07T01:33:59.956Z   before: contract CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM release 1 wasm a9dd478d05673835075b75ef536d015d1c749caf87f9990f6cf3bdf42996d646
+2026-12-07T01:34:01.457Z   ctg | ℹ Network: testnet (config)
+2026-12-07T01:34:02.395Z   ctg | Warning: Stellar CLI 30.0.1 is newer than the last-tested 28.0.0; proceeding without compatibility guarantees.
+2026-12-07T01:34:02.397Z   ctg |   Pin Stellar CLI to the last-tested version, or update Caatinga after re-running the parser fixtures.
+2026-12-07T01:34:04.583Z   ctg | Warning: Stellar CLI 30.0.1 is newer than the last-tested 28.0.0; proceeding without compatibility guarantees.
+2026-12-07T01:34:04.584Z   ctg |   Pin Stellar CLI to the last-tested version, or update Caatinga after re-running the parser fixtures.
+2026-12-07T01:34:09.553Z   ctg | Warning: Stellar CLI 30.0.1 is newer than the last-tested 28.0.0; proceeding without compatibility guarantees.
+2026-12-07T01:34:09.554Z   ctg |   Pin Stellar CLI to the last-tested version, or update Caatinga after re-running the parser fixtures.
+2026-12-07T01:34:20.298Z   ctg | ✔ Upgrade complete
+2026-12-07T01:34:20.299Z   ctg | ℹ Contract: oracle
+2026-12-07T01:34:20.300Z   ctg | ℹ Contract ID: CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM
+2026-12-07T01:34:20.301Z   ctg | ℹ WASM hash: f32eefc4f84c93ed9f56f0cccd5e41c1e12031f1870c6c8ee0028f391931e51d
+2026-12-07T01:34:20.301Z   ctg | ℹ Artifacts updated: C:\Users\DELL\Desktop\vigia\caatinga.artifacts.json
+2026-12-07T01:34:20.313Z scenario: ctg upgrade exited 0
+2026-12-07T01:34:20.319Z   after:  contract CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM release 2 wasm a9dd478d05673835075b75ef536d015d1c749caf87f9990f6cf3bdf42996d646
+2026-12-07T01:34:20.319Z scenario: letting the keeper drain the queue on release 2
+2026-12-07T01:36:43.888Z scenario: final queue {"confirmed":83,"dead":2}
+2026-12-07T01:36:43.889Z scenario: stopping the service
+2026-12-07T01:36:46.893Z scenario: done
