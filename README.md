@@ -6,7 +6,7 @@
 
 `vigia` hardcodes no contract ID anywhere in its codebase. It resolves contract targets dynamically from deployment artifacts (`caatinga.artifacts.json`), watches the filesystem for artifact updates, and continuously polls the Stellar ledger to verify the exact WASM bytecode executing on-chain. When an in-place Soroban contract upgrade occurs on the network while writes are in flight, `vigia` detects the new WASM hash, transitions to the updated event schema automatically, and continues processing jobs without restarting or dropping transactions.
 
-* **Repository:** [https://github.com/IamAdedo/vigia-stellar](https://github.com/vigia-stellar/vigia-stellar)
+* **Repository:** https://github.com/vigia-stellar/vigia-stellar
 
 * **Walkthrough Video (2:48):** `media/vigia-demo.mp4`
 
