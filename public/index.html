@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vigia · rainfall oracle keeper</title>
+  <link rel="preload" href="/fonts/bricolage-grotesque/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23080808%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23d4ff3d%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="hdr">
+    <div class="brand" aria-label="vigia">vigia<span class="brand-dot" id="pulse"></span></div>
+    <div class="chips mono" id="chips"></div>
+    <div class="hdr-right mono" id="chips-right"></div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <div class="kicker mono">[00] <em>live</em> keeper · indexer · API for a Soroban oracle on Stellar</div>
+      <h1 class="title" id="title">
+        <span class="line"><span class="w">Rain</span> <span class="w">on</span> <span class="w">the</span> <span class="w">Caatinga,</span></span>
+        <span class="line"><span class="w soft">written</span> <span class="w soft">on-chain.</span></span>
+      </h1>
+    </div>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <div class="ticker" aria-hidden="true"><div class="ticker-track" id="ticker"></div></div>
+
+  <main class="grid">
+    <div class="col">
+      <section class="panel"><div class="ph"><span class="idx mono">[01]</span><h2>Stations</h2><span class="sub mono" id="stations-sub"></span></div><div class="stations" id="stations"></div></section>
+      <section class="panel"><div class="ph"><span class="idx mono">[04]</span><h2>Failure handling</h2><span class="sub mono">retries · backoff · breaker</span></div><div id="failure"></div></section>
+    </div>
+    <div class="col">
+      <section class="panel"><div class="ph"><span class="idx mono">[02]</span><h2>Keeper queue</h2><span class="sub mono">idempotency key = station:day</span></div><div id="queue"></div></section>
+    </div>
+    <div class="col">
+      <section class="panel"><div class="ph"><span class="idx mono">[03]</span><h2>Contract lifecycle</h2><span class="sub mono">from deployment artifacts</span></div><div class="tl" id="lifecycle"></div></section>
+      <section class="panel feed"><div class="ph"><span class="idx mono">[05]</span><h2>Indexed events</h2><span class="sub mono" id="feed-sub"></span></div><div class="rows" id="feed"></div></section>
+    </div>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
