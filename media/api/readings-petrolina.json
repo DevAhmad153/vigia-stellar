@@ -1,0 +1,248 @@
+{
+  "status": 200,
+  "body": [
+    {
+      "id": "0026270824596049920-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116653,
+      "closed_at": "2026-12-07T01:28:34Z",
+      "tx_hash": "0105dce100a2ce01cfab1d449a1f6aaddc3bb2c1c5fcb2124d3f6c6253d56f89",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20779,
+      "rain_dmm": 1,
+      "dry_streak": null,
+      "schema": 1,
+      "data": [
+        20779,
+        1
+      ]
+    },
+    {
+      "id": "0026270850365820928-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116659,
+      "closed_at": "2026-12-07T01:29:04Z",
+      "tx_hash": "cc8cf099b7d2da60af67c17753581a3a382f3340c23ffe92d28d1cc01848971c",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20780,
+      "rain_dmm": 0,
+      "dry_streak": null,
+      "schema": 1,
+      "data": [
+        20780,
+        0
+      ]
+    },
+    {
+      "id": "0026270876135620608-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116665,
+      "closed_at": "2026-12-07T01:29:34Z",
+      "tx_hash": "8eb643dd887df1951547ab6ac8813935e2117127d300048e1c07c199ccc35091",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20781,
+      "rain_dmm": 0,
+      "dry_streak": null,
+      "schema": 1,
+      "data": [
+        20781,
+        0
+      ]
+    },
+    {
+      "id": "0026270996394696704-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116693,
+      "closed_at": "2026-12-07T01:31:54Z",
+      "tx_hash": "14b1b1a14091a0f8ea7233448142b2fade287a304aeddcaccfab2c9bb53db30d",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20782,
+      "rain_dmm": 0,
+      "dry_streak": null,
+      "schema": 1,
+      "data": [
+        20782,
+        0
+      ]
+    },
+    {
+      "id": "0026271022164557824-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116699,
+      "closed_at": "2026-12-07T01:32:24Z",
+      "tx_hash": "59f72ec21242a33faf2253d9fa55a17ed555431ead76d5e47b4859140d6fa481",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20783,
+      "rain_dmm": 0,
+      "dry_streak": null,
+      "schema": 1,
+      "data": [
+        20783,
+        0
+      ]
+    },
+    {
+      "id": "0026271077999104000-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116712,
+      "closed_at": "2026-12-07T01:33:29Z",
+      "tx_hash": "f093d7a6d1439903557b00d150906ebee48bdf8e5fe8b48f83e3d7680f6cfbda",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20784,
+      "rain_dmm": 0,
+      "dry_streak": null,
+      "schema": 1,
+      "data": [
+        20784,
+        0
+      ]
+    },
+    {
+      "id": "0026271103768891392-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116718,
+      "closed_at": "2026-12-07T01:33:59Z",
+      "tx_hash": "d11107de178978db7cd68b2ed937afd217b9838113cc3862c00f5e0be5be4764",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20785,
+      "rain_dmm": 0,
+      "dry_streak": null,
+      "schema": 1,
+      "data": [
+        20785,
+        0
+      ]
+    },
+    {
+      "id": "0026271133833637888-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116725,
+      "closed_at": "2026-12-07T01:34:34Z",
+      "tx_hash": "5ff31114b124ee65d58191587c81d058b404220c8ad62652907c3323ae2b6c3b",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20786,
+      "rain_dmm": 0,
+      "dry_streak": 0,
+      "schema": 2,
+      "data": [
+        20786,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "0026271159603453952-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116731,
+      "closed_at": "2026-12-07T01:35:04Z",
+      "tx_hash": "bda307ee0105cdfb96505d89035f69988b866aae5244112b5e0fa8dac72ef3cd",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20787,
+      "rain_dmm": 0,
+      "dry_streak": 0,
+      "schema": 2,
+      "data": [
+        20787,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "0026271185373282304-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116737,
+      "closed_at": "2026-12-07T01:35:34Z",
+      "tx_hash": "eca47759b6f160fa17528561540e03f66702809b61d7b61de58c6f8a9c5a80a3",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20788,
+      "rain_dmm": 0,
+      "dry_streak": 0,
+      "schema": 2,
+      "data": [
+        20788,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "0026271211143069696-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116743,
+      "closed_at": "2026-12-07T01:36:04Z",
+      "tx_hash": "4bcae41d8d25ad037abae61f9b44bce74e107bb06f82d9592a9247b0216cfde3",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20789,
+      "rain_dmm": 0,
+      "dry_streak": 0,
+      "schema": 2,
+      "data": [
+        20789,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "0026270614142640128-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116604,
+      "closed_at": "2026-12-07T01:24:29Z",
+      "tx_hash": "41033a45b031e14b3811e230d2c6647a4168a561904cd857309e47a95079745a",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20790,
+      "rain_dmm": 24,
+      "dry_streak": null,
+      "schema": 1,
+      "data": [
+        20790,
+        24
+      ]
+    },
+    {
+      "id": "0026270639912464384-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116610,
+      "closed_at": "2026-12-07T01:24:59Z",
+      "tx_hash": "40369c3ec6e1f230e891c5c88e1f847ac51eb20469959b8da0f79577a75f3ab4",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20791,
+      "rain_dmm": 7,
+      "dry_streak": null,
+      "schema": 1,
+      "data": [
+        20791,
+        7
+      ]
+    },
+    {
+      "id": "0026271232617918464-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116748,
+      "closed_at": "2026-12-07T01:36:29Z",
+      "tx_hash": "759f8b788cab8286fe974ea70fb58f160e407c6ebb0b3e778b7b64da6b61dd59",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20792,
+      "rain_dmm": 1,
+      "dry_streak": 2,
+      "schema": 2,
+      "data": [
+        20792,
+        1,
+        2
+      ]
+    }
+  ]
+}
