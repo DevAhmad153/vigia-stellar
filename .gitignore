@@ -1,0 +1,14 @@
+node_modules
+target
+test_snapshots
+.artifacts
+# local service state: queue, index, logs
+data/
+# secrets never live in the repo: use env vars or the Stellar CLI keystore
+.env
+.env.*
+!.env.example
+*.secret
+video/node_modules
+video/stills
+video/audio/cache
