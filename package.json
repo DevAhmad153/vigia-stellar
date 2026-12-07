@@ -1,0 +1,36 @@
+{
+  "name": "vigia-stellar",
+  "version": "1.0.0",
+  "description": "A rainfall oracle keeper, event indexer and API for a Stellar Soroban contract. Resolves the contract from its deployment artifacts and keeps running through upgrades.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts",
+    "test": "npm run test:js && npm run test:contract",
+    "test:js": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "test:contract": "cargo test --manifest-path contracts/oracle/Cargo.toml && cargo test --manifest-path contracts/oracle/Cargo.toml --features v2",
+    "typecheck": "tsc --noEmit",
+    "build:contract": "ctg build oracle",
+    "deploy:v1": "ORACLE_RELEASE=1 ctg deploy oracle --source ${VIGIA_ADMIN:-vigia-admin}",
+    "upgrade:v2": "ORACLE_RELEASE=2 ctg upgrade oracle --source ${VIGIA_ADMIN:-vigia-admin}",
+    "status": "ctg status && ctg inspect oracle",
+    "doctor": "ctg doctor",
+    "scenario": "node scripts/scenario.ts"
+  },
+  "dependencies": {
+    "@caatinga/core": "3.14.1",
+    "@fontsource-variable/bricolage-grotesque": "^5.2.8",
+    "@fontsource-variable/inter": "^5.2.8",
+    "@fontsource-variable/jetbrains-mono": "^5.2.8",
+    "@stellar/stellar-sdk": "^16.4.1"
+  },
+  "devDependencies": {
+    "@caatinga/cli": "3.14.1",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
