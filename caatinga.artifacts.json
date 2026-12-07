@@ -1,0 +1,50 @@
+{
+  "project": "vigia",
+  "networks": {
+    "testnet": {
+      "contracts": {
+        "oracle": {
+          "contractId": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+          "wasmHash": "f32eefc4f84c93ed9f56f0cccd5e41c1e12031f1870c6c8ee0028f391931e51d",
+          "deployedAt": "2026-12-07T01:34:20.285Z",
+          "sourcePath": "./contracts/oracle",
+          "wasmPath": "./contracts/oracle/target/wasm32v1-none/release/oracle.wasm",
+          "dependencies": [],
+          "resolvedDeployArgs": {
+            "admin": "GBLHMPEAXOLU4WPX4VQINSJHLEAVK2Y6NO2T32RYQN5QERLO5SIRVWXA",
+            "reporter": "GABKJ2V5L3IQ3RAJZ6HJJ3L3GF5ZZMBKTAUIT63OJKLAE57YULLBYM4W"
+          },
+          "history": [
+            {
+              "contractId": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+              "wasmHash": "a9dd478d05673835075b75ef536d015d1c749caf87f9990f6cf3bdf42996d646",
+              "deployedAt": "2026-12-07T01:17:20.993Z",
+              "supersededAt": "2026-12-07T01:34:20.289Z",
+              "reason": "upgrade",
+              "upgradeType": "in-place",
+              "metadata": {
+                "rustcVersion": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+                "caatingaVersion": "3.14.1",
+                "network": "testnet",
+                "timestamp": "2026-12-07T01:17:20.989Z",
+                "checksum": "a9dd478d05673835075b75ef536d015d1c749caf87f9990f6cf3bdf42996d646"
+              }
+            }
+          ],
+          "upgradeStrategy": "in-place",
+          "metadata": {
+            "rustcVersion": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+            "caatingaVersion": "3.14.1",
+            "network": "testnet",
+            "timestamp": "2026-12-07T01:34:20.284Z",
+            "checksum": "f32eefc4f84c93ed9f56f0cccd5e41c1e12031f1870c6c8ee0028f391931e51d"
+          }
+        }
+      },
+      "dependencyGraph": {
+        "oracle": []
+      }
+    }
+  },
+  "version": 2
+}
