@@ -1,0 +1,20 @@
+# HELP vigia_jobs Readings by queue state
+# TYPE vigia_jobs gauge
+vigia_jobs{state="confirmed"} 83
+vigia_jobs{state="dead"} 2
+# TYPE vigia_retries_total counter
+vigia_retries_total 0
+# TYPE vigia_rpc_errors_total counter
+vigia_rpc_errors_total 0
+# TYPE vigia_dead_letters_total counter
+vigia_dead_letters_total 2
+# TYPE vigia_events_indexed gauge
+vigia_events_indexed 85
+# TYPE vigia_index_lag_ledgers gauge
+vigia_index_lag_ledgers 0
+# TYPE vigia_contract_release gauge
+vigia_contract_release 2
+# TYPE vigia_breaker_open gauge
+vigia_breaker_open 0
+# TYPE vigia_artifact_in_sync gauge
+vigia_artifact_in_sync 1
