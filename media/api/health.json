@@ -1,0 +1,19 @@
+{
+  "status": 200,
+  "body": {
+    "status": "ok",
+    "reasons": [],
+    "uptimeSec": 202,
+    "contract": {
+      "id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "release": 2,
+      "sync": "in-sync"
+    },
+    "breaker": "closed",
+    "lagLedgers": 0,
+    "queue": {
+      "confirmed": 83,
+      "dead": 2
+    }
+  }
+}
