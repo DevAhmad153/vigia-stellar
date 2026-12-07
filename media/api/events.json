@@ -1,0 +1,149 @@
+{
+  "status": 200,
+  "body": [
+    {
+      "id": "0026271236912881664-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116749,
+      "closed_at": "2026-12-07T01:36:34Z",
+      "tx_hash": "f98efa04c341e53c4c7f96cf9a0bb5d22dbf609c569d42ffcf078d9721fc84ee",
+      "type": "reading",
+      "station": "quixada",
+      "day": 20792,
+      "rain_dmm": 0,
+      "dry_streak": 2,
+      "schema": 2,
+      "data": [
+        20792,
+        0,
+        2
+      ]
+    },
+    {
+      "id": "0026271232617918464-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116748,
+      "closed_at": "2026-12-07T01:36:29Z",
+      "tx_hash": "759f8b788cab8286fe974ea70fb58f160e407c6ebb0b3e778b7b64da6b61dd59",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20792,
+      "rain_dmm": 1,
+      "dry_streak": 2,
+      "schema": 2,
+      "data": [
+        20792,
+        1,
+        2
+      ]
+    },
+    {
+      "id": "0026271228322942976-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116747,
+      "closed_at": "2026-12-07T01:36:24Z",
+      "tx_hash": "197f9a67c133c517808ae0157d82dfe692f7969775653b34d99222e66e2e9813",
+      "type": "reading",
+      "station": "paulo_afonso",
+      "day": 20792,
+      "rain_dmm": 3,
+      "dry_streak": 2,
+      "schema": 2,
+      "data": [
+        20792,
+        3,
+        2
+      ]
+    },
+    {
+      "id": "0026271224027975680-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116746,
+      "closed_at": "2026-12-07T01:36:19Z",
+      "tx_hash": "b335ccea25114d5bc71f9aae22ade0a263e44db1d8621e2c69794334e6da6617",
+      "type": "reading",
+      "station": "mossoro",
+      "day": 20792,
+      "rain_dmm": 17,
+      "dry_streak": 0,
+      "schema": 2,
+      "data": [
+        20792,
+        17,
+        0
+      ]
+    },
+    {
+      "id": "0026271215438036992-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116744,
+      "closed_at": "2026-12-07T01:36:09Z",
+      "tx_hash": "f55ad1af37a37a0cfbf28c28a3a61235f593fce168bf6de7f052c7f7c1ab7dca",
+      "type": "reading",
+      "station": "quixada",
+      "day": 20789,
+      "rain_dmm": 5,
+      "dry_streak": 0,
+      "schema": 2,
+      "data": [
+        20789,
+        5,
+        0
+      ]
+    },
+    {
+      "id": "0026271211143069696-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116743,
+      "closed_at": "2026-12-07T01:36:04Z",
+      "tx_hash": "4bcae41d8d25ad037abae61f9b44bce74e107bb06f82d9592a9247b0216cfde3",
+      "type": "reading",
+      "station": "petrolina",
+      "day": 20789,
+      "rain_dmm": 0,
+      "dry_streak": 0,
+      "schema": 2,
+      "data": [
+        20789,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "0026271206848094208-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116742,
+      "closed_at": "2026-12-07T01:35:59Z",
+      "tx_hash": "9a342f502fdaf4b8726301517b6153fe16e4b51f8c119291e6041d539a3be303",
+      "type": "reading",
+      "station": "paulo_afonso",
+      "day": 20789,
+      "rain_dmm": 0,
+      "dry_streak": 0,
+      "schema": 2,
+      "data": [
+        20789,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "0026271202553151488-0000000000",
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "ledger": 6116741,
+      "closed_at": "2026-12-07T01:35:54Z",
+      "tx_hash": "d8ba3be4901c679255cf691c8ca6c3043fc852e79953e1aea15d061092415e32",
+      "type": "reading",
+      "station": "mossoro",
+      "day": 20789,
+      "rain_dmm": 23,
+      "dry_streak": 0,
+      "schema": 2,
+      "data": [
+        20789,
+        23,
+        0
+      ]
+    }
+  ]
+}
