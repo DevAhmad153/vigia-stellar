@@ -1,0 +1,39 @@
+{
+  "status": 200,
+  "body": [
+    {
+      "key": "campina_grande:20785",
+      "station": "campina_grande",
+      "day": 20785,
+      "rain_dmm": 69,
+      "state": "dead",
+      "attempts": 1,
+      "next_at": 0,
+      "tx_hash": null,
+      "max_time": null,
+      "contract_id": "CA3JFL65UKZYZJJAVL5NPDACTRV2V4GLOK4IDHSASF5OJU2BXXHMDYRM",
+      "outcome": "ConflictingReading",
+      "last_error": "ConflictingReading",
+      "ledger": null,
+      "created_at": 1796607085099,
+      "updated_at": 1796607226720
+    },
+    {
+      "key": "campina_grande:20755",
+      "station": "campina_grande",
+      "day": 20755,
+      "rain_dmm": 9999,
+      "state": "dead",
+      "attempts": 1,
+      "next_at": 0,
+      "tx_hash": null,
+      "max_time": null,
+      "contract_id": null,
+      "outcome": "ReadingTooLarge",
+      "last_error": "ReadingTooLarge",
+      "ledger": null,
+      "created_at": 1796607224944,
+      "updated_at": 1796607226448
+    }
+  ]
+}
