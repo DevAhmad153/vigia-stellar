@@ -1,0 +1,30 @@
+[package]
+name = "oracle"
+description = "vigia: rainfall oracle for the Caatinga semi-arid region, fed by an off-chain keeper"
+version = "0.2.0"
+rust-version = "1.91.1"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# Release 2 adds dry-streak tracking and drought alerts. The storage layout is
+# shared with release 1, so `ctg upgrade` can swap the WASM in place.
+v2 = []
+
+[dependencies]
+soroban-sdk = "27.0.6"
+
+[dev-dependencies]
+soroban-sdk = { version = "27.0.6", features = ["testutils"] }
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
